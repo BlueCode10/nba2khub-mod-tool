@@ -29,6 +29,16 @@ def load_image(path):
         import struct
         h = struct.unpack_from('<I', d, 12)[0]; w = struct.unpack_from('<I', d, 16)[0]
         fourcc = d[84:88]
+        bits = struct.unpack_from('<I', d, 88)[0]
+        if not struct.unpack_from('<I', d, 80)[0] & 0x4 and bits in (24, 32):
+            # uncompressed (Photoshop "8.8.8.8 ARGB"): pick the channels out by the header's masks
+            import numpy as np
+            n = bits // 8; raw = np.frombuffer(d, np.uint8, w * h * n, 128).reshape(h, w, n)
+            px = np.full((h, w, 4), 255, np.uint8)
+            for c, m in enumerate(struct.unpack_from('<4I', d, 92)):
+                if m:
+                    px[:, :, c] = raw[:, :, ((m & -m).bit_length() - 1) // 8]
+            return Image.fromarray(px, 'RGBA')
         fmt = 'DXT1' if fourcc == b'DXT1' else 'DXT5' if fourcc == b'DXT5' else 'ARGB'
         return dds.decode(fmt, w, h, d[128:]).convert('RGBA')
     return Image.open(path).convert('RGBA')
